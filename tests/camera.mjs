@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {INIT,orbit,zoomBy,pinchRatio,stick} from '../dist/camera.mjs';
+assert.equal(zoomBy(INIT,pinchRatio(75,150)).zoom,2);
+assert.equal(zoomBy(INIT,pinchRatio(150,75)).zoom,.7);
+assert.equal(zoomBy(INIT,9).zoom,2.6);
+assert.equal(zoomBy(INIT,pinchRatio(0,100)).zoom,1);
+assert.equal(orbit(INIT,0,-999).pitch,.27);
+assert.equal(orbit(INIT,0,999).pitch,1.17);
+assert.notEqual(orbit(INIT,35,0).yaw,INIT.yaw);
+assert.deepEqual(stick(1,1),[0,0]);
+assert.deepEqual(stick(100,0),[1,0]);
+assert.ok(Math.hypot(...stick(100,100))<=1.0001);
+console.log('PASS: pinch scaling and limits, orbit and tilt, joystick dead zone and range');

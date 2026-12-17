@@ -1,0 +1,13 @@
+# SHA256  path  pinned source
+d7fd8773674928c50c11b66d12c636d49bdcc15a8b1c7fbb98e6f63a3439a3f3 dist/assets/oak.glb https://raw.githubusercontent.com/syuhei176/ai-game-assets/main/models/environment/tree_oak.glb
+60d8f352fa3659ed275e06cbddfecf8f92c8effe2977c2f2d7b29b6c9b582e46 dist/assets/pine.glb https://raw.githubusercontent.com/syuhei176/ai-game-assets/main/models/environment/tree_pine.glb
+27bbb23d26ed788d84de6df2f7fab0acc3fe0ff16c7d08cdcfa1fffcb11de324 dist/assets/palm.glb https://raw.githubusercontent.com/syuhei176/ai-game-assets/main/models/environment/tree_palm.glb
+88250f236a3b75f8b55c1d8afb6af020f8a91b1e81f9fb51f7ef513420d45a2d dist/assets/rock.glb https://raw.githubusercontent.com/syuhei176/ai-game-assets/main/models/environment/rock_medium.glb
+63434210e7fe2efccf1568aedbca19650fc665049267100920f37938d9e253cb dist/assets/grass.glb https://raw.githubusercontent.com/Hidencod/tge-assets/main/packs/nature-kit/grass.glb
+106cac9d3ef8622440944a96a0d010eff9e7d35a4759d6a4aed3de379ff2f89c dist/assets/ranger.glb https://raw.githubusercontent.com/Hakhyun-Kim/constellation-defense/main/assets/models/quaternius-ranger.glb
+47aed5ae155b92a1f7deb3811221f5703a80ec042d7bb055177e077d4c18d578 dist/assets/cave-bat.glb local:scripts/cave-bat.glb.gz
+c8211c69345d2e9949dc7a8ac969380497aa0600a5a8ac6a459c8cd02dd9cb8a dist/vendor/three.module.js https://raw.githubusercontent.com/mrdoob/three.js/r180/build/three.module.js
+eb077d2417f61d3e6d9264c317cabc4ea35769ed6b0ab533067292a550784c20 dist/vendor/three.core.js https://raw.githubusercontent.com/mrdoob/three.js/r180/build/three.core.js
+67ac5551fdafa6e349bd80c8f8e5e39c136d6b2fb1ad647db9abb21dc86f9e4a dist/vendor/loaders/GLTFLoader.js https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/jsm/loaders/GLTFLoader.js
+fda7e946b8e0b5ab39b779206589e7a1079a22eb24efb89d7223e03fdfb1f751 dist/vendor/utils/BufferGeometryUtils.js https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/jsm/utils/BufferGeometryUtils.js
+bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601 dist/vendor/LICENSE https://raw.githubusercontent.com/mrdoob/three.js/r180/LICENSE

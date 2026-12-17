@@ -1,16 +1,5 @@
-.gradle/
-.idea/
-local.properties
-*.iml
-build/
-**/build/
-*.apk
-*.aab
-.DS_Store
-
-# Never commit APK signing credentials
-*.keystore
-*.jks
+/asset-sources/
+/Orvia-Quaternius-Model-Packs.zip
+/build/
 *.p12
-*.pfx
-**/routerevive-release.*
+*.pass
