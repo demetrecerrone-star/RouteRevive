@@ -6,3 +6,5 @@
 #minimap:active{cursor:grabbing}#mapCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#minimap span{position:absolute;bottom:-15px;left:50%;width:max-content;transform:translateX(-50%);background:#172b29;color:#fff4da;border-radius:5px;padding:2px 5px;font-size:.75rem;pointer-events:none}
 @media (orientation:landscape) and (max-height:600px){#joystick,#minimap{bottom:max(18px,env(safe-area-inset-bottom))}footer{width:min(68%,390px)}aside{top:78px;font-size:.875rem}}
 @media (max-width:390px){#joystick,#minimap{width:74px;height:74px;bottom:120px}.vitals{width:37%}}
+
+#townSigns button{position:absolute;z-index:3;transform:translate(-50%,-100%);min-height:36px;padding:4px 9px;background:#253a35ef;text-wrap:nowrap}.choiceRows{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.shopRows{display:grid;gap:6px}.shopRows section{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #637d68;padding:6px 0}.shopRows section p{margin:0}.shopRows section button{flex-shrink:0}dialog{max-height:92dvh;overflow:auto}.actions #travel{border-color:#d9bc7d}

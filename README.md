@@ -1,6 +1,6 @@
 # Orvia: Ternwake Isle
 
-Original fantasy RPG prototype. Android app bundles the web renderer and 3D assets for offline play in a full-screen WebView. Browser and APK saves are separate. First release: 0.1.0, application ID com.orvia.game, Android 8 or later with a WebGL 2-capable Android System WebView.
+Original fantasy RPG prototype. Android app bundles the web renderer and 3D assets for offline play in a full-screen WebView. Browser and APK saves are separate. Current release: 0.2.0, application ID com.orvia.game, Android 8 or later with a WebGL 2-capable Android System WebView.
 
 ## Controls
 
@@ -15,6 +15,7 @@ bash scripts/restore-assets.sh
 node tests/camera.mjs
 node tests/models.mjs
 node tests/loop.mjs
+node tests/town.mjs
 bash android/build.sh --unsigned
 ```
 

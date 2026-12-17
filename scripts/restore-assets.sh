@@ -9,7 +9,7 @@ while read -r sha path url; do
   trap 'rm -f "$temp"' EXIT
   case "$url" in
     local:*) gzip -dc "${url#local:}" > "$temp";;
-    https://raw.githubusercontent.com/*) curl --fail --silent --show-error --location --retry 2 --max-time 90 "$url" -o "$temp";;
+    https://raw.githubusercontent.com/*|https://huggingface.co/datasets/codepawl/quaternius-glb/resolve/*) curl --fail --silent --show-error --location --retry 2 --max-time 90 "$url" -o "$temp";;
     *) echo 'Unexpected asset source' >&2; exit 1;;
   esac
   echo "$sha  $temp" | sha256sum --check --status || { echo "Asset hash mismatch: $path" >&2; exit 1; }
