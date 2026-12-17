@@ -10,4 +10,5 @@ const inspect=n=>{
 };
 for(const n of ['Idle','Walk','Bow_Draw','Bow_Shoot','Death']) assert.ok(inspect('ranger').includes(n));
 for(const n of ['Bat_Flying','Bat_Attack','Bat_Hit','Bat_Death']) assert.ok(inspect('cave-bat').includes(n));
-console.log('PASS: both skinned models are opaque and have the required animation clips');
+for(const n of ['Slime_Idle','Slime_Attack','Slime_Death']) assert.ok(inspect('tide-slime').includes(n));
+console.log('PASS: all skinned models are opaque and have the required animation clips');

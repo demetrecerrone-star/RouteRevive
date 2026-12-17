@@ -8,3 +8,5 @@
 @media (max-width:390px){#joystick,#minimap{width:74px;height:74px;bottom:120px}.vitals{width:37%}}
 
 #townSigns button{position:absolute;z-index:3;transform:translate(-50%,-100%);min-height:36px;padding:4px 9px;background:#253a35ef;text-wrap:nowrap}.choiceRows{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.shopRows{display:grid;gap:6px}.shopRows section{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #637d68;padding:6px 0}.shopRows section p{margin:0}.shopRows section button{flex-shrink:0}dialog{max-height:92dvh;overflow:auto}.actions #travel{border-color:#d9bc7d}
+
+#loadingZone{position:absolute;inset:0;z-index:8;display:grid;align-content:center;justify-items:center;background:#102426;gap:8px;text-align:center;padding:24px}#loadingZone p{color:#ead19b;letter-spacing:.26em}#loadingZone h1{font:700 clamp(1.7rem,5vw,3rem) Georgia}#creatureSigns button{position:absolute;transform:translate(-50%,-100%);min-height:32px;padding:3px 8px;z-index:2;background:#392e28de;font-size:.83rem;white-space:nowrap}#townSigns button{font-size:.9rem}

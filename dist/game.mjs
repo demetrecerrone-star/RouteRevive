@@ -1,30 +1,36 @@
 import * as T from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {start,step,power,MAX_HP,FOE_HP} from './engine.mjs';
+import {start,step,power,MAX_HP,FOES,creature} from './engine.mjs';
 import {INIT,orbit,zoomBy,pinchRatio,stick} from './camera.mjs';
 import {FORMS,weapon,townAction} from './town.mjs';
-import {buildTown,townLimits,STATIONS} from './town-scene.mjs';
+import {buildTown,buildTrail,STATIONS} from './town-scene.mjs';
+import {CAMPS,TOWN_SPAWN,NEW_SPAWN,TOWN_GATE,FIELD_GATE,FIELD_SPAWN,slide,pathBetween,canWalk} from './region-layout.mjs';
 import {townUI} from './harbor-ui.mjs';
 const $=id=>document.getElementById(id);
 const key='orvia.explorer.1';
 let old={};try{old=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
-let state=start(old), note='', dest=null, hero, foe, damageUntil=0, batDeathUntil=0, batAttackAt=Infinity, rangerBusyUntil=0, bowDrawn=false, loadOK=false, placeTown, desiredStation=null, activeForm='', assets, kitStamp='';
-const forms=new Map(), signs=new Map();
+let state=start(old), note='', dest=null, hero, foe, damageUntil=0, batAttackAt=Infinity, rangerBusyUntil=0, bowDrawn=false, loadOK=false, placeTown, desiredStation=null, activeForm='', assets, kitStamp='';
+const forms=new Map(),signs=new Map(), encounters=[];
+let activeEncounter=null,route=[],traveling=false,gateCooldown=0,combatRoute=[];
 const town=()=>state.town.zone==='town';
 const modal=()=>!!document.querySelector('dialog[open]');
-const p=new T.Vector3(-2,0,3), e=new T.Vector3(2,0,-1);
+const p=new T.Vector3(NEW_SPAWN[0],0,NEW_SPAWN[1]), e=new T.Vector3();
 const keys=new Set(), fieldTouches=new Map();
 let camera={...INIT}, pinch=0, joyId=null, mapId=null, mapLast=null, joy=[0,0];
 const mapCtx=$('mapCanvas').getContext('2d');
+function location(){return town()?'town':'isle';}
+const distance=(q,x,z)=>Math.hypot(q.x-x,q.z-z);
+if(!old||Object.keys(old).length===0)state.town.zone='town';
 function mapDraw(){
  const c=mapCtx; c.clearRect(0,0,200,200);
  c.fillStyle='#678456';c.beginPath();c.arc(100,100,85,0,2*Math.PI);c.fill();
  if(town()){c.fillStyle='#c6b48c';c.fillRect(90,51,20,111);c.fillRect(59,96,82,25);c.fillStyle='#f4da8d';for(const x of Object.values(STATIONS)){c.beginPath();c.arc(100+x.x*7,100+x.z*7,4,0,2*Math.PI);c.fill();}}
  c.strokeStyle='#dccb8b';c.lineWidth=3;c.stroke();
  c.fillStyle='#fff3bd';c.font='bold 17px system-ui';c.textAlign='center';c.fillText('N',100,31);
- c.save();c.translate(100+p.x*7,100+p.z*7);c.rotate(-camera.yaw);
+ const k=town()?6.3:4.15;c.save();c.translate(100+p.x*k,100+p.z*k);c.rotate(-camera.yaw);
  c.fillStyle='#fff0bc';c.beginPath();c.moveTo(0,-11);c.lineTo(7,6);c.lineTo(0,3);c.lineTo(-7,6);c.closePath();c.fill();c.restore();
- if(!town()&&state.enemy){c.fillStyle='#ff9a84';c.beginPath();c.arc(100+e.x*7,100+e.z*7,6,0,2*Math.PI);c.fill();}
+ if(!town()){for(const n of encounters)if(n.hp){c.fillStyle=n.type==='slime'?'#a6f8b5':'#ff9a84';c.beginPath();c.arc(100+n.x*k,100+n.z*k,4,0,2*Math.PI);c.fill();}}
+ const [gx,gz]=town()?TOWN_GATE:FIELD_GATE;c.fillStyle='#f8d981';c.fillRect(97+gx*k,97+gz*k,7,7);
 }
 function setJoy(x,y){
  const r=$('joystick').getBoundingClientRect();
@@ -44,13 +50,9 @@ const scene=new T.Scene(); scene.background=new T.Color(0x629c9f);scene.fog=new 
 const cam=new T.OrthographicCamera();
 const plane=new T.Plane(new T.Vector3(0,1,0),0), ray=new T.Raycaster();
 const mat=(c)=>new T.MeshStandardMaterial({color:c,roughness:1,flatShading:true});
-const isle=new T.Group();scene.add(isle);
-const land=new T.Mesh(new T.CylinderGeometry(11.2,10.8,.75,38),mat(0x789563));land.position.y=-.42;isle.add(land);
-const shore=new T.Mesh(new T.CylinderGeometry(11.7,11.1,.85,38),mat(0xc0b382));shore.position.y=-.63;isle.add(shore);
+let isle;
 const sea=new T.Mesh(new T.PlaneGeometry(200,200),mat(0x417f81));sea.rotation.x=-Math.PI/2;sea.position.y=-.7;scene.add(sea);
 scene.add(new T.HemisphereLight(0xfff4d2,0x6d8076,2.45));const sun=new T.DirectionalLight(0xffdf99,2.1);sun.position.set(-5,10,4);scene.add(sun);
-const pathMat=mat(0xb3a47a);
-for(let i=0;i<12;i++){const q=new T.Mesh(new T.CircleGeometry(.95,16),pathMat);q.rotation.x=-Math.PI/2;q.position.set(-3+i*.43,-.023,4.4-i*.47);isle.add(q);}
 const ring=new T.Mesh(new T.RingGeometry(.68,.74,38),new T.MeshBasicMaterial({color:0xffd877,side:T.DoubleSide,transparent:true,opacity:.88}));ring.rotation.x=-Math.PI/2;ring.position.copy(e);ring.position.y=.025;scene.add(ring);ring.visible=false;
 const mixer=new Map();
 const combatRange=()=>weapon(state).reach;
@@ -103,14 +105,36 @@ function syncLook(){
 function save(){try{localStorage.setItem(key,JSON.stringify({kills:state.kills,socketed:state.socketed,town:state.town}));}catch{say('Could not save progress.');}}
 function zoneView(){
  const z=town();isle.visible=!z;placeTown.visible=z;for(const b of signs.values())b.hidden=!z;
- $('zoneName').textContent=z?'Larkhaven':'Ternwake Isle';$('travel').textContent=z?'Ternwake Isle':'Larkhaven';
+ $('zoneName').textContent=z?'Larkhaven':'Ternwake Trail';$('travel').textContent=z?'Trail Gate':'Larkhaven Gate';
 }
-function travel(){
- if(!loadOK||!state.hp||state.locked)return;
- state.town={...state.town,zone:town()?'isle':'town'};p.set(town()?0:-2,0,town()?7:3);dest=null;desiredStation=null;clearJoy();keys.clear();zoneView();save();drawHUD();say(town()?'Welcome to Larkhaven.':'Back on Ternwake Isle.');
+const paint=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+async function travel(){
+ if(!loadOK||!state.hp||state.locked||traveling)return;
+ traveling=true;const next=!town();
+ $('arrivalTitle').textContent=next?'Larkhaven':'Ternwake Trail';$('loadingZone').hidden=false;
+ try{
+  await paint();
+  state.town={...state.town,zone:next?'town':'isle'};
+  const spawn=next?TOWN_SPAWN:FIELD_SPAWN;p.set(spawn[0],0,spawn[1]);
+  dest=null;route=[];desiredStation=null;clearJoy();keys.clear();fieldTouches.clear();pinch=0;
+  zoneView();drawHUD();save();
+  if(renderer.compileAsync)await renderer.compileAsync(next?placeTown:isle,cam,scene);
+  await paint();say(next?'Welcome to Larkhaven.':'Follow the trail inland to Bellroot Hollow.');
+ }catch(err){console.error(err);say('The area could not fully prepare.');}
+ finally{gateCooldown=performance.now()+900;traveling=false;$('loadingZone').hidden=true;}
+}
+function connect(){
+ if(state.locked||traveling)return;
+ const [x,z]=town()?TOWN_GATE:FIELD_GATE;
+ if(distance(p,x,z)<1.25){travel();return;}
+ walkTo(x,z);desiredStation='gate';say(town()?'Heading to Trail Gate.':'Heading toward Larkhaven.');
+}
+function walkTo(x,z){
+ route=pathBetween(location(),p.x,p.z,x,z).map(([a,b])=>new T.Vector3(a,0,b));
+ dest=route.shift()??null;
 }
 const ui=townUI({get:()=>state,draw:drawHUD,onModal:()=>{keys.clear();dest=null;clearJoy();},act:(a,id)=>{const x=townAction(state,a,id);state=x.state;save();syncLook();say(x.message);return x;}});
-$('travel').onclick=travel;
+$('travel').onclick=connect;
 function say(msg){note=msg;$('status').textContent=msg;}
 function drawHUD(){
  $('life').value=state.hp;$('hp').textContent=state.hp+' / '+MAX_HP;
@@ -119,15 +143,16 @@ function drawHUD(){
  $('socket').textContent=state.socketed?'Amber Crysta equipped':'Empty';
  $('bag').textContent=state.shards?'Satchel: 1 Amber Crysta · +3 attack':'Satchel: no loose Crystas';
  $('socketIt').disabled=!loadOK||!state.shards||state.locked||state.socketed;
- $('lock').hidden=town();$('lock').disabled=!loadOK||!state.enemy||!state.hp;
+ $('lock').hidden=town();$('lock').disabled=!loadOK||!state.hp;
  $('skills').hidden=town();$('skills').disabled=!loadOK||!state.hp;
  $('recover').hidden=!!state.hp;
- $('target').hidden=town()||!loadOK||!state.enemy||!state.hp;
- $('target').textContent='Cave Bat · '+state.enemy+' / '+FOE_HP;
- $('objective').textContent=town()?'Visit the warden, outfitter, or provisioner.':state.socketed?(state.kills>1?'Explorer trial complete. Keep hunting or explore the isle.':'Fight again to feel your +3 attack.'):(state.shards?'Open Gear and socket the Amber Crysta.':'Tap Cave Bat to approach and auto-attack.');if($('equipment').open)ui.updateGear();
+ $('target').hidden=town()||!loadOK||!activeEncounter||!state.enemy||!state.hp;
+ $('target').textContent=creature(state).name+' · '+state.enemy+' / '+creature(state).hp;
+ $('objective').textContent=town()?'Visit the warden, outfitter, or provisioner.':state.socketed?(state.kills>1?'Bellroot Hollow lies beyond the fork in the trail.':'The Crysta strengthens your next fight.'):(state.shards?'Open Gear and socket the Amber Crysta.':'Find cave bats along the trail. The first drops an Amber Crysta.');if($('equipment').open)ui.updateGear();
 }
 function go(action,t=performance.now()){
- const prev=state;state=step(state,t,action,p.distanceTo(e)<combatRange());
+ const prev=state;if(!activeEncounter&&!['socket','recover'].includes(action))return;state=step(state,t,action,p.distanceTo(e)<combatRange());
+ if(activeEncounter&&action!=='recover'){activeEncounter.hp=state.enemy;activeEncounter.respawn=state.respawn;}
  if(state.event==='hit'||state.event==='skill'||state.event==='win'){
   $('damage').textContent='−'+(prev.enemy-state.enemy);damageUntil=t+540;bowDrawn=false;
   const preferred={bow:'Bow_Shoot',sword:'Sword_Attack',rod:'Spell1',throw:'Bow_Shoot',claw:'Attack'}[state.town.equipped];
@@ -137,24 +162,33 @@ function go(action,t=performance.now()){
 
   if(state.event==='win'){
     batAttackAt=Infinity;
-    batDeathUntil=t+Math.min(1050,animate(foe,'Bat_Death',true)*1000);
+    activeEncounter.fade=t+Math.min(1050,animate(foe,activeEncounter.type==='bat'?'Bat_Death':'Slime_Death',true)*1000);
   }else{
-    animate(foe,'Bat_Hit',true);
+    if(activeEncounter.type==='bat')animate(foe,'Bat_Hit',true);
     batAttackAt=prev.hp>state.hp?t+195:Infinity;
   }
  }
- if(state.event==='win'){dest=null;say(state.socketed?'Cave Bat defeated.':'Cave Bat defeated. Amber Crysta added to your satchel.');}
+ if(state.event==='win'){dest=null;route=[];say(activeEncounter.type==='slime'?'Tide Slime defeated. Gold collected.':state.socketed?'Cave Bat defeated.':'Cave Bat defeated. An Amber Crysta is ready in Gear.');save();}
  if(state.event==='fall'){dest=null;say('You fell. Return to camp to recover.');}
- if(state.event==='recover'){p.set(-2,0,3);dest=null;say('Recovered at camp.');}
+ if(state.event==='recover'){activeEncounter=null;foe=null;state.town.zone='town';p.set(NEW_SPAWN[0],0,NEW_SPAWN[1]);zoneView();save();dest=null;route=[];say('Recovered at the Larkhaven dock.');}
  if(state.event==='socketed')say('Amber Crysta equipped. Attack increased by 3.');
- if(state.event==='respawn'){batAttackAt=Infinity;animate(foe,'Bat_Flying');if(!state.locked)say('The cave bat has returned.');}
+ if(state.event==='respawn'){batAttackAt=Infinity;animate(foe,activeEncounter.type==='bat'?'Bat_Flying':'Slime_Idle');}
  if(prev.kills!==state.kills||prev.socketed!==state.socketed){
    save();
  }
  if(prev.hp!==state.hp||prev.enemy!==state.enemy||prev.locked!==state.locked||prev.socketed!==state.socketed||action==='recover')drawHUD();
 }
-function target(){if(town()||!loadOK||!state.hp||!state.enemy||state.locked)return;if($('equipment').open)$('equipment').close();dest=null;go('lock'); if(state.locked)say('Locked on. Moving into range.');}
-$('lock').onclick=target;$('target').onclick=target;
+function target(candidate){
+ if(town()||!loadOK||!state.hp||state.locked||traveling)return;
+ const n=candidate?.model?candidate:encounters.filter(x=>x.hp>0).sort((a,b)=>distance(p,a.x,a.z)-distance(p,b.x,b.z))[0];
+ if(!n?.hp)return;
+ activeEncounter=n;foe=n.model;e.set(n.x,0,n.z);ring.position.copy(e);ring.position.y=.03;
+ state={...state,enemy:n.hp,respawn:0,foeKind:n.type,foeIndex:n.index};
+ combatRoute=pathBetween('isle',p.x,p.z,n.x,n.z).map(([x,z])=>new T.Vector3(x,0,z));
+ if(!combatRoute.length){say('No clear path. Move closer first.');return;}
+ dest=null;route=[];desiredStation=null;batAttackAt=Infinity;go('lock');drawHUD();say('Approaching '+FOES[n.type].name+'.');
+}
+$('lock').onclick=()=>target();$('target').onclick=()=>target(activeEncounter);
 $('gear').onclick=()=>{drawHUD();ui.updateGear();$('gearNote').textContent='';$('equipment').showModal();};
 $('socketIt').onclick=()=>go('socket');
 $('recover').onclick=()=>go('recover');
@@ -170,7 +204,7 @@ let renderer;
 async function boot(){
  renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(1.6,devicePixelRatio||1));
  $('stage').append(renderer.domElement);resize();addEventListener('resize',resize);
- const l=new GLTFLoader(), names=[...FORMS,'cave-bat','oak','pine','rock','palm','grass','harbor-sword','trail-bow','wick-rod','tern-knife'];
+ const l=new GLTFLoader(), names=[...FORMS,'cave-bat','tide-slime','oak','pine','rock','palm','grass','harbor-sword','trail-bow','wick-rod','tern-knife'];
  const g=Object.fromEntries(await Promise.all(names.map(async n=>[n,await l.loadAsync('./assets/'+n+'.glb')])));
  assets=g;
  for(const id of FORMS){
@@ -182,26 +216,27 @@ async function boot(){
     const arr=Array.isArray(o.material)?o.material:[o.material];o.userData.baseColors=arr.map(m=>m.color.clone());o.material=arr.map(m=>m.clone());if(!o.geometry.groups.length)o.geometry.addGroup(0,o.geometry.index?.count??o.geometry.attributes.position.count,0);
   });
  }
- foe=mount(g['cave-bat'],1.24,e.x,0,e.z,true);animate(foe,'Bat_Flying');
+ isle=buildTrail(scene,g,mount);
  placeTown=buildTown(scene,g,mount);
+ await Promise.all(CAMPS.map(async (c,index)=>{
+  const name=c.type==='bat'?'cave-bat':'tide-slime';
+  const clone=index===0?g[name]:await l.loadAsync('./assets/'+name+'.glb');
+  const model=mount(clone,c.type==='bat'?1.24:.72,c.x,0,c.z,true);isle.add(model);
+  const label=document.createElement('button');label.type='button';label.textContent=FOES[c.type].name;label.hidden=true;$('creatureSigns').append(label);
+  const n={...c,index,model,label,hp:FOES[c.type].hp,respawn:0,fade:0};label.onclick=()=>target(n);encounters[index]=n;
+  animate(model,c.type==='bat'?'Bat_Flying':'Slime_Idle');
+ }));
  for(const [id,at] of Object.entries(STATIONS)){
   const sign=document.createElement('button');sign.type='button';sign.textContent=at.label;sign.hidden=true;
-  sign.onclick=()=>{if(!town()||modal())return;desiredStation=id;dest=new T.Vector3(at.x,0,at.z);};$('townSigns').append(sign);signs.set(id,sign);
+  sign.onclick=()=>{if(!town()||modal()||traveling)return;walkTo(at.x,at.z);desiredStation=id;};$('townSigns').append(sign);signs.set(id,sign);
  }
- for(const [id,x,z] of [['cleric',0,-3.8],['warrior',-4.6,-.53],['monk',4.6,-.53]]){
-  const clone=await l.loadAsync('./assets/'+id+'.glb');const npc=mount(clone,1.60,x,0,z,true);placeTown.add(npc);animate(npc,'Idle');
- }
- for(let i=0;i<34;i++){
-   const n=['oak','pine','rock','palm','grass'][i%5],a=i*2.399963,r=6.5+((i*37)%45)/10;
-   const ob=mount(g[n],{oak:3.1,pine:3.6,rock:.65,palm:3.2,grass:.35}[n]*(.75+(i%5)*.1),r*Math.cos(a),0,r*Math.sin(a));ob.rotation.y=a;isle.add(ob);
- }
- for(const [x,z] of [[-3.8,2.5],[-4,5],[1,-3.2],[4,2],[4,-2.5],[-.9,-2.3]]){
-   isle.add(mount(g.grass,.28,x,0,z),mount(g.rock,.32,x+.4,0,z+.27));
+ for(const [id,k] of [['cleric','warden'],['warrior','outfitter'],['monk','provisions']]){
+  const at=STATIONS[k], clone=await l.loadAsync('./assets/'+id+'.glb'),npc=mount(clone,1.6,at.x,0,at.z-.36,true);placeTown.add(npc);animate(npc,'Idle');npc.rotation.y=.15;
  }
  const surface=renderer.domElement;
  const gap=()=>{const [a,b]=[...fieldTouches.values()];return b?Math.hypot(a.x-b.x,a.y-b.y):0;};
  surface.addEventListener('pointerdown',ev=>{
-  if(!state.hp||modal()||ev.button!==0)return;
+  if(!state.hp||traveling||modal()||ev.button!==0)return;
   fieldTouches.set(ev.pointerId,{x:ev.clientX,y:ev.clientY,startX:ev.clientX,startY:ev.clientY,noTap:false});surface.setPointerCapture(ev.pointerId);
   if(fieldTouches.size>=2){for(const v of fieldTouches.values())v.noTap=true;pinch=gap();}
  });
@@ -213,32 +248,35 @@ async function boot(){
  const endField=(ev,tap)=>{
   const v=fieldTouches.get(ev.pointerId);if(!v)return;
   fieldTouches.delete(ev.pointerId);pinch=gap();
-  if(!tap||v.noTap||modal()||!state.hp)return;
+  if(!tap||v.noTap||traveling||modal()||!state.hp)return;
   const n=new T.Vector2(ev.clientX/innerWidth*2-1,1-ev.clientY/innerHeight*2);ray.setFromCamera(n,cam);
-  if(!town()&&state.enemy&&ray.intersectObject(foe,true).length){target();return;}
-  const q=ray.ray.intersectPlane(plane,new T.Vector3());if(q){if(!town())go('disengage');desiredStation=null;dest=town()?q:q.clampLength(0,10.3);}
+  if(!town()){const hits=encounters.filter(n=>n.hp).map(n=>[n,ray.intersectObject(n.model,true)[0]]).filter(x=>x[1]).sort((a,b)=>a[1].distance-b[1].distance);if(hits.length){target(hits[0][0]);return;}}
+  const q=ray.ray.intersectPlane(plane,new T.Vector3());if(q){if(!town())go('disengage');desiredStation=null;walkTo(q.x,q.z);}
+
  };
  surface.addEventListener('pointerup',ev=>endField(ev,true));
  for(const kind of ['pointercancel','lostpointercapture'])surface.addEventListener(kind,ev=>endField(ev,false));
  surface.addEventListener('wheel',ev=>{ev.preventDefault();camera=zoomBy(camera,Math.exp(-ev.deltaY*.0015));},{passive:false});
  addEventListener('keydown',ev=>{if(['w','a','s','d','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)&&!modal()){ev.preventDefault();keys.add(ev.key.toLowerCase());}});
  addEventListener('keyup',ev=>keys.delete(ev.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();dest=null;clearJoy();fieldTouches.clear();pinch=0;mapId=null;mapLast=null;});
- loadOK=true;syncLook();if(town())p.set(0,0,7);zoneView();say(town()?'Welcome to Larkhaven.':'Explore Ternwake Isle.');drawHUD();if(!state.town.picked&&!old?.kills)ui.openForms();let last=performance.now();
+ loadOK=true;$('loadingZone').hidden=true;syncLook();if(town())p.set(NEW_SPAWN[0],0,NEW_SPAWN[1]);else p.set(FIELD_SPAWN[0],0,FIELD_SPAWN[1]);zoneView();say(town()?'Welcome to Larkhaven.':'Explore Ternwake Isle.');drawHUD();if(!state.town.picked&&!old?.kills)ui.openForms();let last=performance.now();
  function frame(t){
   const dt=Math.max(0,Math.min(.05,(t-last)/1000));last=t;
   let moving=false;
-  if(!document.hidden&&!modal()){
+  if(!document.hidden&&!modal()&&!traveling){
    const manual=new T.Vector3(Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),0,Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup')));
    manual.x+=joy[0];manual.z+=joy[1];manual.clampLength(0,1);
-   if(state.hp&&manual.lengthSq()){dest=null;desiredStation=null;if(state.locked)go('disengage',t);manual.applyAxisAngle(new T.Vector3(0,1,0),camera.yaw);const old=p.clone();p.addScaledVector(manual,4.3*dt);if(town())townLimits(p,old);else p.clampLength(0,10.3);hero.rotation.y=Math.atan2(manual.x,manual.z);moving=true;}
+   if(state.hp&&manual.lengthSq()){dest=null;route=[];desiredStation=null;if(state.locked)go('disengage',t);manual.applyAxisAngle(new T.Vector3(0,1,0),camera.yaw);const old=p.clone();p.addScaledVector(manual,4.3*dt);slide(location(),p,old);hero.rotation.y=Math.atan2(manual.x,manual.z);moving=true;}
    const chasing=!town()&&state.locked&&state.enemy>0;
-   const goal=state.hp?(chasing?e:dest):null;
+   const goal=state.hp?(chasing?(combatRoute[0]??e):dest):null;
    if(goal){
-    const d=goal.clone().sub(p),len=d.length(),stop=chasing?combatRange()-.23:desiredStation?1.08:.075;
-    if(len>stop){const old=p.clone();p.addScaledVector(d.normalize(),Math.min(4.3*dt,len-stop));if(town())townLimits(p,old);else p.clampLength(0,10.3);hero.rotation.y=Math.atan2(d.x,d.z);moving=true;}
-    else if(!chasing){dest=null;if(desiredStation){const id=desiredStation;desiredStation=null;ui.openStation(id);}}
+    const d=goal.clone().sub(p),len=d.length(),stop=chasing?(combatRoute.length>1 ? .07:combatRange()-.23):route.length ? .055:desiredStation?1.05:.075;
+    if(len>stop+.035){const old=p.clone();p.addScaledVector(d.normalize(),Math.min(4.3*dt,len-stop));slide(location(),p,old);hero.rotation.y=Math.atan2(d.x,d.z);moving=true;}
+    else if(chasing&&combatRoute.length>1)combatRoute.shift();
+    else if(!chasing){dest=route.shift()??null;if(!dest&&desiredStation){const id=desiredStation;desiredStation=null;if(id==='gate')travel();else ui.openStation(id);}}
    }
-   if(!town())go('tick',t);
+   if(!town()&&(!chasing||combatRoute.length<=1))go('tick',t);
+   const [gx,gz]=town()?TOWN_GATE:FIELD_GATE;if(!state.locked&&t>=gateCooldown&&distance(p,gx,gz)<=1.12)travel();
   }
   hero.position.copy(p);
   if(state.locked)hero.rotation.y=Math.atan2(e.x-p.x,e.z-p.z);
@@ -248,22 +286,28 @@ async function boot(){
    else if(state.locked&&p.distanceTo(e)<combatRange()){if(!bowDrawn&&state.town.equipped==='bow'&&mixer.get(hero).clips.some(c=>c.name==='Bow_Draw')){animate(hero,'Bow_Draw',true);bowDrawn=true;}}
    else {bowDrawn=false;animate(hero,'Idle');}
   }
-  if(state.enemy&&t>=batAttackAt){batAttackAt=Infinity;animate(foe,'Bat_Attack',true);}
-  const batMix=mixer.get(foe);
-  if(state.enemy&&batAttackAt===Infinity&&batMix.active&&!batMix.active.isRunning())animate(foe,'Bat_Flying');
+  if(foe&&activeEncounter?.hp&&t>=batAttackAt){batAttackAt=Infinity;animate(foe,activeEncounter.type==='bat'?'Bat_Attack':'Slime_Attack',true);}
+  for(const n of encounters){
+   if(n!==activeEncounter&&n.respawn&&t>=n.respawn){n.hp=FOES[n.type].hp;n.respawn=0;n.fade=0;animate(n.model,n.type==='bat'?'Bat_Flying':'Slime_Idle');}
+   const obj=n.model,mix=mixer.get(obj);
+   if(n.hp&&mix.active&&!mix.active.isRunning()&&!(n===activeEncounter&&batAttackAt!==Infinity))animate(obj,n.type==='bat'?'Bat_Flying':'Slime_Idle');
+   obj.visible=!town()&&(!!n.hp||t<n.fade);
+   obj.position.y=n.hp&&n.type==='bat' ? .50+Math.sin(t/260+n.index)*.13:.015;
+   if(n===activeEncounter&&state.locked)obj.rotation.y=Math.atan2(p.x-n.x,p.z-n.z);
+   else obj.rotation.y=n.index*.68;
+  }
   for(const [o,a] of mixer)if(o.visible&&o.parent?.visible)a.m.update(dt);
-  foe.visible=!town()&&(!!state.enemy||t<batDeathUntil);
-  foe.position.y=state.enemy ? .50+Math.sin(t/260)*.10:.12;
-  foe.rotation.y=Math.atan2(p.x-e.x,p.z-e.z);
-  ring.visible=!town()&&!!state.locked&&!!state.enemy;
+  ring.visible=!town()&&!!state.locked&&!!activeEncounter?.hp;
   const center=p.clone().lerp(e,town()?0:state.locked ? .2 : .08),h=19*Math.cos(camera.pitch);
   cam.position.copy(center).add(new T.Vector3(Math.sin(camera.yaw)*h,19*Math.sin(camera.pitch),Math.cos(camera.yaw)*h));
   cam.lookAt(center.x,.25,center.z);if(cam.zoom!==camera.zoom){cam.zoom=camera.zoom;cam.updateProjectionMatrix();}mapDraw();
-  cam.updateMatrixWorld();if(town())for(const [id,sign] of signs){const at=STATIONS[id];pin(sign,new T.Vector3(at.x,2,at.z));sign.style.left=Math.min(innerWidth-53,Math.max(53,parseFloat(sign.style.left)))+'px';sign.style.top=Math.min(innerHeight-114,Math.max(122,parseFloat(sign.style.top)))+'px';}pin($('target'),e.clone().add(new T.Vector3(0,2,0)));
-  $('damage').hidden=town()||t>damageUntil;if(t<=damageUntil)pin($('damage'),e.clone().add(new T.Vector3(0,2.6+(540-damageUntil+t)/1000,0)));
+  cam.updateMatrixWorld();
+  for(const n of encounters){const show=!town()&&n.hp>0&&n!==activeEncounter&&distance(p,n.x,n.z)<7.5;n.label.hidden=!show;if(show)pin(n.label,new T.Vector3(n.x,n.type==='bat'?1.95:1.05,n.z));}
+  if(town())for(const [id,sign] of signs){const at=STATIONS[id];pin(sign,new T.Vector3(at.x,2,at.z));sign.style.left=Math.min(innerWidth-53,Math.max(53,parseFloat(sign.style.left)))+'px';sign.style.top=Math.min(innerHeight-114,Math.max(122,parseFloat(sign.style.top)))+'px';}pin($('target'),e.clone().add(new T.Vector3(0,2,0)));
+  $('damage').hidden=town()||t>damageUntil;if(!town()&&t<=damageUntil)pin($('damage'),e.clone().add(new T.Vector3(0,2.6+(540-damageUntil+t)/1000,0)));
   $('skill').disabled=!state.locked||!state.enemy||p.distanceTo(e)>=combatRange()||t<state.skillReady;
   renderer.render(scene,cam);requestAnimationFrame(frame);
  }
  requestAnimationFrame(frame);
 }
-boot().catch(e=>{console.error(e);say('The 3D scene could not load. No replacement models were used.');});
+boot().catch(e=>{console.error(e);$('loadingZone').hidden=true;say('The 3D scene could not load. No replacement models were used.');});

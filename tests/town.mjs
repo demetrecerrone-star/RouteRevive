@@ -12,7 +12,7 @@ let time=0;
 for(let i=0;i<2;i++){
  s=step(s,time,'lock',true);
  while(s.enemy){time+=850;s=step(s,time,'tick',true);}
- time+=5000;
+ time+=14000;
 }
 assert.equal(progress(s),2);assert.equal(s.town.wings,2);
 s.town={...s.town,zone:'town'};run('quest');assert.equal(s.town.gold,66);assert.equal(s.town.tonic,1);

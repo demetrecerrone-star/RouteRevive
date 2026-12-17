@@ -22,6 +22,7 @@ jobs:
           node tests/models.mjs
           node tests/loop.mjs
           node tests/town.mjs
+          node tests/region.mjs
       - name: Verify Android SDK
         shell: bash
         run: |
