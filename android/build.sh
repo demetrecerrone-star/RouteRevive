@@ -17,6 +17,8 @@ if command -v javac >/dev/null; then COMPILER=(javac); else COMPILER=(java -m jd
 "$TOOLS/d8" --lib "$JAR" --min-api 26 --output "$TMP/dex" "$TMP/code.jar"
 (cd "$TMP/dex" && zip -q -0 "$TMP/base.apk" classes.dex)
 "$TOOLS/zipalign" -f 4 "$TMP/base.apk" "$OUT/Orvia-0.1.0-unsigned.apk"
+"$TOOLS/zipalign" -c 4 "$OUT/Orvia-0.1.0-unsigned.apk"
+unzip -tq "$OUT/Orvia-0.1.0-unsigned.apk"
 if [[ "${1:-}" != --unsigned ]]; then
   keytool -exportcert -alias orvia -keystore "${ORVIA_KEYSTORE:?Set ORVIA_KEYSTORE}" -storepass:file "${ORVIA_KEY_PASS_FILE:?Set ORVIA_KEY_PASS_FILE}" > "$TMP/actual.der"
   openssl x509 -in "$ROOT/android/signing-public.pem" -outform DER > "$TMP/expected.der"
