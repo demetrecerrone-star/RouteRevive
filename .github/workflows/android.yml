@@ -21,8 +21,31 @@ jobs:
           node tests/camera.mjs
           node tests/models.mjs
           node tests/loop.mjs
-      - name: Install Android build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ready() {
+            test -s "$sdk/platforms/android-35/android.jar" &&
+            test -x "$sdk/build-tools/35.0.0/aapt2" &&
+            test -x "$sdk/build-tools/35.0.0/d8" &&
+            test -x "$sdk/build-tools/35.0.0/zipalign"
+          }
+          if ! ready; then
+            manager=$(command -v sdkmanager || true)
+            if [[ -z "$manager" || ! -x "$manager" ]]; then
+              manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            fi
+            if [[ ! -x "$manager" ]]; then
+              manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager -executable -print -quit 2>/dev/null || true)
+            fi
+            [[ -n "$manager" && -x "$manager" ]] ||
+              { echo "::error::Android 35 is incomplete and sdkmanager is unavailable"; exit 1; }
+            "$manager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          ready || { echo "::error::Android 35 SDK verification failed"; exit 1; }
+          printf 'ANDROID_HOME=%s\n' "$sdk" >> "$GITHUB_ENV"
       - name: Package Android build
         run: bash android/build.sh --unsigned
       - uses: actions/upload-artifact@v4
